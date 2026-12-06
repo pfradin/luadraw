@@ -28,7 +28,7 @@ Exécutez `l3build install` ([`l3build`](https://ctan.org/pkg/l3build) est requi
 
 * Added the function *ld.color2rgb()* which converts a string representing a color into an array {r,g,b}.
     
-* Added the option *gradient=true/false* for the methods *g:Dsphere()*, *g:Dcut_sphere()*, *g:Define_sphere()*, *g:Dhalf_sphere()*, *g:Dquater_sphere()* and *g:Deighth_sphere()* (the last four are in the module *luadraw_spherical}).
+* Added the option *gradient=true/false* for the methods *g:Dsphere()*, *g:Dcut_sphere()*, *g:Define_sphere()*, *g:Dhalf_sphere()*, *g:Dquater_sphere()* and *g:Deighth_sphere()* (the last four are in the module *luadraw_spherical*).
 
 * Bug fixes...
 
