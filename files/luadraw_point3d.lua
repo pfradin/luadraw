@@ -1,6 +1,6 @@
 --- luadraw_point3d.lua
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -220,7 +220,7 @@ function point3d.insert3d(L,A,eps)
     for k,B in ipairs(L) do
         if  Abs(B.x-A.x)+Abs(B.y-A.y)+Abs(B.z-A.z) <= eps then return k end -- point3d.N1(B-A)
     end
-    tblInsert(L,A)
+    L[n+1] = A --tblInsert(L,A)
     return n+1
 end
 

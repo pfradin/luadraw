@@ -1,6 +1,6 @@
 -- luadraw_palettes.lua 
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- This file is a contribution of Christophe Bal: 
 -----------------------------------------------------------------
 -- File created from the ''@prism'' project, version 1.3.0,      --

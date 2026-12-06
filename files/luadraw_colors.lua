@@ -1,6 +1,6 @@
 -- luadraw_colors.lua (chargé par luadraw_graph)
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -168,6 +168,36 @@ ld.Violet = {0.9333, 0.5098, 0.9333}
 ld.Wheat = {0.9608, 0.8706, 0.702}
 ld.WhiteSmoke = {0.9608, 0.9608, 0.9608}
 ld.YellowGreen = {0.6039, 0.8039, 0.1961}
+
+-- Table de cache locale au module pour éviter de rappeler TeX pour la même couleur
+local color_cache = {}
+
+function ld.color2rgb(str)
+-- str est une couleur au format chaîne, la fonction renvoie une table {r,g,b}
+    -- 1. Si la couleur a déjà été convertie, on renvoie immédiatement le résultat
+    local cached = color_cache[str]
+    if cached then
+        return table.copy(cached)
+    end
+    -- 2. Sinon, on demande à xcolor de faire la conversion via tex.runtoks
+    tex.runtoks(function()
+        tex.sprint(string.format(
+            [[\extractcolorspec{%s}{\luadrawTempcolor}\expandafter\convertcolorspec\luadrawTempcolor{rgb}{\luadrawMyrgb}]],
+            str
+        ))
+    end)
+    -- 3. Récupération et découpage des composantes
+    local rgb_str = token.get_macro("luadrawMyrgb")
+    local rgb = {}
+    if rgb_str then
+        for val in string.gmatch(rgb_str, "([^,]+)") do
+            table.insert(rgb, tonumber(val))
+        end
+        -- On mémorise le résultat pour les prochains appels
+        color_cache[str] = rgb
+    end
+    return rgb
+end
 
 function ld.rgb(r,g,b) -- ou rgb({r,g,b})
 -- renvoie la couleur dans une chaîne compréhensible par tikz

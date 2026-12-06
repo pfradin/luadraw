@@ -1,6 +1,6 @@
 -- luadraw_build3d.lua (chargé par luadraw__graph3d)
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -511,7 +511,7 @@ local clipfacetfacet = function(S, poly, exterior)
 -- clippe la liste de facettes S avec le polyèdre convexe poly (sous forme d'une liste de facettes)
 -- exterior (true/false) indique si on conserve l'extérieur ou pas
     exterior = exterior or false
-    local A, B, C, u, S1
+    local A, B, C, u, S1, S2
     if not exterior then -- on conserve l'intérieur
         for _,facet in ipairs(poly) do
             A = facet[1]
@@ -519,7 +519,7 @@ local clipfacetfacet = function(S, poly, exterior)
             C = facet[3]
             u = pt3d.prod(B-A,C-A)
             if u ~= nil then
-                S = ld.cutfacet(S,{A,-u})
+                S, S2 = ld.cutfacet(S,{A,-u})
             end
         end
         return S
@@ -542,7 +542,7 @@ end
 function ld.clip3d(S, poly, exterior)
 -- clippe la liste de facettes S avec le polyèdre convexe poly (polyèdre)
 -- exterior (true/false) indique si on conserve l'extérieur ou pas
--- renvoie une liste de facettes
+-- renvoie une liste de facettes et un booléen
     if S.vertices ~= nil then --S est sous forme de polyèdre
         S = ld.poly2facet(S)
     end
@@ -550,7 +550,7 @@ function ld.clip3d(S, poly, exterior)
         return clipfacetfacet(S,poly,exterior)
     end
     exterior = exterior or false
-    local A, B, C, u, S1
+    local A, B, C, u, S1, S2
     if not exterior then -- on conserve l'intérieur
         for _,facet in ipairs(poly.facets) do
             A = poly.vertices[facet[1]]
@@ -558,7 +558,7 @@ function ld.clip3d(S, poly, exterior)
             C = poly.vertices[facet[3]]
             u = pt3d.prod(B-A,C-A)
             if u ~= nil then
-                S = ld.cutfacet(S,{A,-u})
+                S, S2 = ld.cutfacet(S,{A,-u})
             end
         end
         return S
@@ -576,7 +576,36 @@ function ld.clip3d(S, poly, exterior)
         end
         return rep
     end
-end    
+end  
+
+function ld.inside3d(S, poly)
+-- renvoie true si S est à l'intérieur de poly
+    if S.vertices ~= nil then --S est sous forme de polyèdre
+        S = ld.poly2facet(S)
+    end
+    local P = poly
+    if poly.vertices ~= nil then -- poly est sous forme de polyèdre
+        P = ld.poly2facet(poly)
+    end
+    local A, B, C, u, S1
+    for _,facet in ipairs(P) do
+        A = facet[1]
+        B = facet[2]
+        C = facet[3]
+        u = pt3d.prod(B-A,C-A)
+        if u ~= nil then
+            S1 = ld.cutfacet(S,{A,u})
+            if #S1 > 0 then return false end
+        end
+    end
+    return true
+end  
+
+function ld.outside3d(S, poly)
+-- renvoie true si S est à l'extérieur de poly
+    local rep = ld.clip3d(S,poly)
+    return #rep == 0
+end 
 
 function ld.facetedges(F)
 -- F est une liste de facettes avec point3d ou bien un polyedre

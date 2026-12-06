@@ -1,6 +1,6 @@
 -- luadraw_spherical.lua 
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -11,6 +11,7 @@ local ld = luadraw
 local pt3d = ld.pt3d
 local cpx = ld.cpx
 local Z = cpx.Z
+local pi = math.pi
 local Origin, vecI, vecJ, vecK, M, Ms = pt3d.Origin, pt3d.vecI, pt3d.vecJ, pt3d.vecK, pt3d.M, pt3d.Ms
 local graph3d = ld.graph3d
 local tblInsert = table.insert
@@ -57,6 +58,7 @@ function graph3d:Clear_spherical()
     on_front_sphere = {}
     sphere = {["C"]=Origin, ["R"]=3, 
     ["color"]="orange",
+    ['gradient'] = true,
     ["opacity"]=1,
     ["mode"]=ld.mBorder, 
     ["edgecolor"]="lightgray", 
@@ -85,9 +87,14 @@ function graph3d:Define_sphere( args )
     if args.color ~= nil then  sphere.color = args.color end
     if args.opacity ~= nil then sphere.opacity = args.opacity end
     if args.mode ~= nil then sphere.mode = args.mode end
+    if args.gradient ~= nil then sphere.gradient = args.gradient end
     if args.edgecolor ~= nil then sphere.edgecolor = args.edgecolor end
     if args.edgestyle ~= nil then sphere.edgestyle = args.edgestyle end
-    if args.hiddenstyle ~= nil then sphere.hiddenstyle = args.hiddenstyle end
+    --if args.hiddenstyle ~= nil then sphere.hiddenstyle = args.hiddenstyle end
+    local hiddenstyle = ld.Hiddenlinestyle
+    if not ld.Hiddenlines then hiddenstyle = "noline" end
+    sphere.hiddenstyle = args.hiddenstyle or hiddenstyle    
+    
     if args.hiddencolor ~= nil then sphere.hiddencolor = args.hiddencolor end
     if args.edgewidth ~= nil then sphere.edgewidth = args.edgewidth end
     if args.show ~= nil then sphere.show = args.show end
@@ -175,25 +182,37 @@ function ld.projstereo_Sfacet(L, N, h, close) -- stereographic projection of a s
 -- the "segments" joining two consecutive points are arcs of a great circle (spherical facet).
     local C, R = sphere.C, sphere.R
     
-    local function projstereo_Sarc(AB) 
+    local function projstereo_Sarc(AB,G) 
     -- AB is a list of two 3D points on the sphere (not aligned with the center of the sphere) 
         local A, B = table.unpack(AB)
         if pt3d.N1(B-A) < 1e-12 then return end
-        local inverse = false
         local d1, d2 = pt3d.N1(N-A), pt3d.N1(N-B)
-        if d2 < 1e-12 then A,B = B,A; d1,d2 = d2,d1; inverse = true end 
-        if d1 < 1e-12 then -- A is the pole
-            A = ld.toSphere( (9*N+B)/10) 
-            if inverse then A,B = B,A end
-            return { ld.projstereo(A, {C,R}, N, h),"m", ld.projstereo(B, {C,R}, N, h), "l"}, true
+        if d1 < 1e-8  or d2 < 1e-8 then -- A or B is the pole
+            if d1 < 1e-8 then -- A is the pole
+                --print("A is pole!")
+                A = ld.toSphere( (9*N+B)/10) 
+                return { ld.projstereo(A, {C,R}, N, h), ld.projstereo(B, {C,R}, N, h), "l"},true
+            else -- B is the pole
+                --print("B is pole!")
+                B = ld.toSphere( (9*N+A)/10) 
+                return { ld.projstereo(A, {C,R}, N, h), ld.projstereo(B, {C,R}, N, h), "l"}
+            end
         else -- A and B are not at the pole
             --local arc = ld.arc3d(A,C,B,R,1)[1]
             local a, b = table.unpack( ld.projstereo({A,B}, {C,R}, N, h) )
             local D = ld.toSphere((A+B)/2) --arc[#arc//2]
             if math.abs( pt3d.det(A-C,B-C,N-C) ) < 1e-8 then -- pole sur le grand cercle
                 if pt3d.angle(N-C,D-C,1e-6) <= pt3d.angle(A-C,B-C,1e-6)/2 then  -- N entre A et B
-                    local u = pt3d.normalize(b-a)
-                    return {a, a-100*u, "l", b+100*u,"m", b, "l"}
+                    if a == nil then
+                    elseif  b == nil then 
+                    else
+                        local g = ld.projstereo(G, {C,R}, N, h)
+                        local u = pt3d.normalize(b-a)
+                        local a1, b1 = a-100*u, b+100*u
+                        local a2, b2 = ld.dproj3d(a1,{g,u}), ld.dproj3d(b1,{g,u})
+                        --return {a, a-100*u, "l", b+100*u,"m", b, "l"}, false, true
+                        return {a,a1,a2,b2,b1,b,"l"}
+                    end
                 else
                     return {a,b,"l"}
                 end
@@ -201,7 +220,17 @@ function ld.projstereo_Sfacet(L, N, h, close) -- stereographic projection of a s
                 local c = ld.projstereo(D, {C,R}, N, h)
                 local I, r, n = ld.circumcircle3d(a, b, c)
                 local sens
-                if (pt3d.det(a-I,c-I,n)>0) then sens = 1 else sens = -1 end
+                local u = pt3d.normalize(a-I)
+                local v = pt3d.normalize( pt3d.prod(n,u) )
+                local vB, vC = b-I, c-I
+                local zb = Z( pt3d.dot(vB,u), pt3d.dot(vB,v) )
+                local zc = Z( pt3d.dot(vC,u), pt3d.dot(vC,v) )
+                local alpha = cpx.arg(zb)
+                local beta = cpx.arg(zc)
+                if alpha < 0 then alpha = alpha + 2*pi end
+                if beta < 0 then beta = beta + 2*pi end
+                if beta < alpha then sens =1 else sens = -1 end
+                --if (pt3d.det(a-I,c-I,n)>=0) then sens = 1 else sens = -1 end
                 return ld.arc3db(a,I,b,r,sens,n) -- path
             end
         end
@@ -212,11 +241,12 @@ function ld.projstereo_Sfacet(L, N, h, close) -- stereographic projection of a s
     local n, p = #L
     local ret= {}
     if close then p = n+1 else p = n end
+    local G = ld.toSphere( pt3d.isobar3d(L) )
     for k = 2, p do
         A = B; B = ld.toSphere( L[1+(k-1)%n] )
-        local apath, move = projstereo_Sarc({A,B}, N, h)
+        local apath, move = projstereo_Sarc({A,B},G)
         if apath ~= nil then
-            if (k>2) and (not move)  then table.remove(apath,1) end
+            if (k>2) and (not move) then table.remove(apath,1) end
             tblAppend(ret, apath)
         end
     end
@@ -283,6 +313,7 @@ function graph3d:Dspherical()
 
     local display_elt = function(elt) 
     -- elt={path,style,color,width,opacity,arrows} ou
+    -- elt={path,style,color,width,opacity,arrows} ou
     -- elt={text,anchor,options} (labels)
         if type(elt[1]) == "string" then -- a label
             self:Lineoptions(oldlinestyle, oldlinecolor, oldlinewidth); self:Lineopacity(oldlineopacity)
@@ -303,7 +334,7 @@ function graph3d:Dspherical()
             end
             if (elt[7] ~= nil) and (elt[7] ~= "") then -- fill
                 --self:Filloptions("gradient","ball color="..elt[7],elt[8])
-                self:Filloptions("full",elt[7],elt[8])
+                self:Filloptions("full",elt[7],elt[8],elt[9] or false)
             else self:Filloptions("none",nil,1)
             end
             --self:Linecap("round"); -- pour que les liaisons soient correctes entre segments successifs
@@ -349,7 +380,7 @@ function graph3d:Dspherical()
     if sphere.show then
         --self:Lineoptions(oldlinestyle, oldlinecolor, oldlinewidth); self:Lineopacity(oldlineopacity)
         self:Dsphere(sphere.C, sphere.R, {mode=sphere.mode, color=sphere.color, opacity=sphere.opacity,
-            edgecolor=sphere.edgecolor, edgewidth=sphere.edgewidth, edgestyle=sphere.edgestyle, hiddenstyle=sphere.hiddenstyle, hiddencolor=sphere.hiddencolor})
+            edgecolor=sphere.edgecolor, edgewidth=sphere.edgewidth, edgestyle=sphere.edgestyle, hiddenstyle=sphere.hiddenstyle, hiddencolor=sphere.hiddencolor, gradient=sphere.gradient})
     end
     if sphere.front then
         for _, elt in ipairs(on_front_sphere) do
@@ -383,7 +414,7 @@ function graph3d:DSaddback(path,draw_options, hidden,hidden_options) --
     if hidden == nil then hidden = ld.Hiddenlines end
     hidden_options = hidden_options or {}
     tblInsert(on_back_sphere, {path, draw_options})
-    if hidden or ld.Hiddenlines then
+    if hidden then
         tblInsert(hidden_options,1,ld.Hiddenlinestyle)
         tblInsert(hidden_options,1,path)
         tblInsert(hidden_part,hidden_options )
@@ -396,7 +427,7 @@ function graph3d:DSaddinside(path,draw_options,hidden,hidden_options) --
     if hidden == nil then hidden = ld.Hiddenlines end
     hidden_options = hidden_options or {}
     tblInsert(add_inside_sphere, {path, draw_options})
-    if hidden or ld.Hiddenlines then
+    if hidden then
         tblInsert(hidden_options,1,ld.Hiddenlinestyle)
         tblInsert(hidden_options,1,path)
         tblInsert(hidden_part,hidden_options )
@@ -459,10 +490,10 @@ function graph3d:DScircle(P,options) -- P={A,u} (plane)
         if  visibledot(I) then --(pt3d.dot(v,N) > 0) then -- visible
             tblInsert(after_sphere, {{J,I,u,"c"},style,color,width,opacity})
             if hidden and hiddendelayed and (style ~= "noline") then
-                tblInsert(hidden_part, {{J,I,u,"c"},ld.Hiddenlinestyle,color,width,opacity})
+                tblInsert(hidden_part, {{J,I,u,"c"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
             end
         elseif hidden and (style ~= "noline") then
-            tblInsert(hidden_part, {{J,I,u,"c"},ld.Hiddenlinestyle,color,width,opacity})
+            tblInsert(hidden_part, {{J,I,u,"c"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
         else 
             --self:Beginadvanced()
             tblInsert(before_sphere, {{J,I,u,"c"},style,color,width,opacity})
@@ -520,10 +551,10 @@ function graph3d:DScircle(P,options) -- P={A,u} (plane)
                 end
                 tblInsert(after_sphere, {{A,I,B,r,sens,u,"ca"},style,color,width,opacity})
                 if hidden and hiddendelayed and (style ~= "noline") then
-                    tblInsert(hidden_part, {{A,I,B,r,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+                    tblInsert(hidden_part, {{A,I,B,r,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
                 end
                 if hidden  and (style ~= "noline") then 
-                    tblInsert(hidden_part, {{A,I,B,r,-sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+                    tblInsert(hidden_part, {{A,I,B,r,-sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
                 else
                     --self:Beginadvanced()
                     tblInsert(before_sphere, {{A,I,B,r,-sens,u,"ca"},style,color,width,opacity})
@@ -612,7 +643,7 @@ function graph3d:DSseg(seg,options) -- seg={A,B} (segment)
     end
 
     if hidden and (style ~= "noline") then 
-        tblInsert(hidden_part, {{A,B,"l"},ld.Hiddenlinestyle,color,width,opacity,arrows})  -- whole seg
+        tblInsert(hidden_part, {{A,B,"l"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity,arrows})  -- whole seg
     else -- pas de lignes cachées
         --self:Beginadvanced()
         --tblInsert(before_sphere, {{A,B,"l"},style,color,width,opacity,arrows})
@@ -684,7 +715,7 @@ function graph3d:DSpolyline(L,options) -- L = 3d polyline
         if hidden  and (options.style ~= "noline") then 
             local ends = {"l"}
             if close then tblInsert(ends,"cl") end
-            tblInsert(hidden_part, {ld.concat(cp,ends),oldstyle,options.color,options.width,options.opacity,options.arrows})  -- whole polyline
+            tblInsert(hidden_part, {ld.concat(cp,ends),oldstyle,options.color,options.width*ld.Hiddenlinescale,options.opacity,options.arrows})  -- whole polyline
         end
         local n, p = #cp
         if close then p = n+1 else p = n end
@@ -749,7 +780,7 @@ function graph3d:DSarc(AB,sens,options)
     if (ld.projection_mode ~= "central") and (pt3d.N1(pt3d.prod(u,N))< 1e-12) then -- P est le plan de l'écran
         tblInsert(after_sphere, {{A,C,B,R,sens,u,"ca"},style,color,width,opacity,arrows} )
         if hidden and hiddendelayed and (style ~= "noline") then
-            tblInsert(hidden_part, {{A,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+            tblInsert(hidden_part, {{A,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
         end
     else
         local M1, M2
@@ -771,17 +802,17 @@ function graph3d:DSarc(AB,sens,options)
             if sens == 1 then
                 tblInsert(after_sphere, {{A,C,B,R,sens,u,"ca"},style,color,width,opacity,arrowB})
                 if hidden and hiddendelayed and (style ~= "noline") then
-                    tblInsert(hidden_part, {{A,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+                    tblInsert(hidden_part, {{A,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
                 end
             else
                 tblInsert(after_sphere, {{A,C,M1,R,sens,u,"ca"},style,color,width,opacity,-arrowA})
                 tblInsert(after_sphere, {{M2,C,B,R,sens,u,"ca"},style,color,width,opacity,arrowB})
                 if hidden and hiddendelayed and (style ~= "noline") then
-                    tblInsert(hidden_part, {{A,C,M1,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
-                    tblInsert(hidden_part, {{M2,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+                    tblInsert(hidden_part, {{A,C,M1,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
+                    tblInsert(hidden_part, {{M2,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
                 end
                 if hidden  and (style ~= "noline") then
-                    tblInsert(hidden_part, {{M1,C,M2,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity,0})
+                    tblInsert(hidden_part, {{M1,C,M2,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity,0})
                 else
                     --self:Beginadvanced()
                     tblInsert(before_sphere, {{M1,C,M2,R,sens,u,"ca"},style,color,width,opacity,0})
@@ -791,7 +822,7 @@ function graph3d:DSarc(AB,sens,options)
         elseif (not visibleA) and (not visibleB) then -- A et B sont cachés
             if sens == 1 then
                 if hidden  and (style ~= "noline") then
-                    tblInsert(hidden_part, {{A,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity,-arrowA})
+                    tblInsert(hidden_part, {{A,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity,-arrowA})
                 else
                     --self:Beginadvanced()
                     tblInsert(before_sphere, {{A,C,B,R,sens,u,"ca"},style,color,width,opacity,arrows})
@@ -800,11 +831,11 @@ function graph3d:DSarc(AB,sens,options)
             else
                 tblInsert(after_sphere, {{M2,C,M1,R,sens,u,"ca"},style,color,width,opacity,0})
                 if hidden and hiddendelayed and (style ~= "noline") then
-                    tblInsert(hidden_part, {{M2,C,M1,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+                    tblInsert(hidden_part, {{M2,C,M1,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
                 end
                 if hidden  and (style ~= "noline") then
-                    tblInsert(hidden_part, {{A,C,M2,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity,-arrowA})
-                    tblInsert(hidden_part, {{M1,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity,arrowB})
+                    tblInsert(hidden_part, {{A,C,M2,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity,-arrowA})
+                    tblInsert(hidden_part, {{M1,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity,arrowB})
                 else
                     --self:Beginadvanced()
                     tblInsert(before_sphere, {{A,C,M2,R,sens,u,"ca"},style,color,width,opacity,-arrowA})
@@ -818,10 +849,10 @@ function graph3d:DSarc(AB,sens,options)
                 if sens == 1 then
                    tblInsert(after_sphere, {{A,C,M2,R,sens,u,"ca"},style,color,width,opacity,-arrowA}) 
                    if hidden and hiddendelayed and (style ~= "noline") then
-                        tblInsert(hidden_part, {{A,C,M2,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+                        tblInsert(hidden_part, {{A,C,M2,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
                     end
                    if hidden  and (style ~= "noline") then 
-                        tblInsert(hidden_part, {{M2,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity,arrowB})
+                        tblInsert(hidden_part, {{M2,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity,arrowB})
                     else
                         --self:Beginadvanced()
                         tblInsert(before_sphere, {{M2,C,B,R,sens,u,"ca"},style,color,width,opacity,arrowB})
@@ -830,10 +861,10 @@ function graph3d:DSarc(AB,sens,options)
                 else
                     tblInsert(after_sphere, {{A,C,M1,R,sens,u,"ca"},style,color,width,opacity,-arrowA}) 
                     if hidden and hiddendelayed and (style ~= "noline") then
-                        tblInsert(hidden_part, {{A,C,M1,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+                        tblInsert(hidden_part, {{A,C,M1,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
                     end
                     if hidden  and (style ~= "noline") then 
-                        tblInsert(hidden_part, {{M1,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity,arrowB})
+                        tblInsert(hidden_part, {{M1,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity,arrowB})
                     else
                         --self:Beginadvanced()
                         tblInsert(before_sphere, {{M1,C,B,R,sens,u,"ca"},style,color,width,opacity,arrowB})
@@ -844,10 +875,10 @@ function graph3d:DSarc(AB,sens,options)
                 if sens == 1 then
                    tblInsert(after_sphere, {{M1,C,B,R,sens,u,"ca"},style,color,width,opacity,arrowB}) 
                    if hidden and hiddendelayed and (style ~= "noline") then
-                        tblInsert(hidden_part, {{M1,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+                        tblInsert(hidden_part, {{M1,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
                     end
                    if hidden  and (style ~= "noline") then 
-                        tblInsert(hidden_part, {{A,C,M1,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity,-arrowA})
+                        tblInsert(hidden_part, {{A,C,M1,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity,-arrowA})
                     else
                         --self:Beginadvanced()
                         tblInsert(before_sphere, {{A,C,M1,R,sens,u,"ca"},style,color,width,opacity,-arrowA})
@@ -856,10 +887,10 @@ function graph3d:DSarc(AB,sens,options)
                 else
                     tblInsert(after_sphere, {{M2,C,B,R,sens,u,"ca"},style,color,width,opacity,arrowB}) 
                     if hidden and hiddendelayed and (style ~= "noline") then
-                        tblInsert(hidden_part, {{M2,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity})
+                        tblInsert(hidden_part, {{M2,C,B,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
                     end
                     if hidden  and (style ~= "noline") then 
-                        tblInsert(hidden_part, {{A,C,M2,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width,opacity,-arrowA})
+                        tblInsert(hidden_part, {{A,C,M2,R,sens,u,"ca"},ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity,-arrowA})
                     else
                         --self:Beginadvanced()
                         tblInsert(before_sphere, {{A,C,M2,R,sens,u,"ca"},style,color,width,opacity,-arrowA})
@@ -1046,13 +1077,13 @@ function graph3d:DSfacet(facet, options)
     if #frt > 0 then
         tblInsert(after_sphere, {frt,style,color,width,opacity,0,fill,fillopacity})
         if hidden and hiddendelayed and (style ~= "noline") then
-            tblInsert(hidden_part, {frt,ld.Hiddenlinestyle,color,width,opacity})
+            tblInsert(hidden_part, {frt,ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
         end
         if front ~= nil then tblAppend(front,frt) end
     end
     if #bck > 0 then
         if hidden  and (style ~= "noline") then
-            tblInsert(hidden_part, {bck,ld.Hiddenlinestyle,color,width,opacity})
+            tblInsert(hidden_part, {bck,ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
         else
             tblInsert(before_sphere, {bck,style,color,width,opacity,0,fill,fillopacity})
         end
@@ -1279,7 +1310,7 @@ function graph3d:DScurve(L,options)
     end
     tblInsert(after_sphere, {rep,style,color,width,opacity})
     if hiddenlines and hiddendelayed and (style ~= "noline") then
-        tblInsert(hidden_part, {rep,ld.Hiddenlinestyle,color,width,opacity})
+        tblInsert(hidden_part, {rep,ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
     end
     rep = {}
     for _, hide in ipairs(Hidden) do
@@ -1289,7 +1320,7 @@ function graph3d:DScurve(L,options)
         end
     end
     if hiddenlines and (style ~= "noline") then
-        tblInsert(hidden_part, {rep,ld.Hiddenlinestyle,color,width,opacity})
+        tblInsert(hidden_part, {rep,ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
     else
        tblInsert(before_sphere, {rep,style,color,width,opacity})
     end
@@ -1380,11 +1411,11 @@ function graph3d:DSregion(L,options)
     if out ~= nil then tblAppend(out, Out) end
     tblInsert(after_sphere, {frt,style,color,width,opacity,nil,fill,fillopacity})
     if hiddenlines and hiddendelayed and (style ~= "noline") then
-        tblInsert(hidden_part, {frt,ld.Hiddenlinestyle,color,width,opacity})
+        tblInsert(hidden_part, {frt,ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
     end
     if front ~= nil then tblAppend(front, frt) end
     if hiddenlines and (style ~= "noline") then
-        tblInsert(hidden_part, {bck,ld.Hiddenlinestyle,color,width,opacity})
+        tblInsert(hidden_part, {bck,ld.Hiddenlinestyle,color,width*ld.Hiddenlinescale,opacity})
     else
        tblInsert(before_sphere, {bck,style,color,width,opacity,nil,fill,fillopacity})
     end
@@ -1396,20 +1427,61 @@ end
 
 
 -- plan
-function graph3d:DSplane(P,args) -- draw a plane around the sphere
+function ld.graph3d:DSplane(P,args)
     args = args or {}
     local scale = args.scale or 1
     local angle = args.angle or 0
     local trace = args.trace -- to show or not the circle on the sphere
     if trace == nil then trace = true end
-    local R = sphere.R
+    local fill = args.fill or ""
+    local fillopacity = args.fillopacity or 1
+    local filleo = false
+    local O, R = sphere.C, sphere.R -- center, radius
     local A, n = table.unpack(P)
-    A = ld.proj3d(Origin,P)
+    A = ld.proj3d(O,P)
     n = pt3d.normalize(n)
     if pt3d.dot(n,vecK) < 0 then n = -n end
     local F = {M(R+1,-R-1,0),M(R+1,R+1,0),M(-R-1,R+1,0),M(-R-1,-R-1,0)}
     F = ld.shift3d( ld.sym3d( ld.scale3d(F,scale),{Origin,vecK+n}), A)
     if angle ~= 0 then F = ld.rotate3d(F,angle,{A,n}) end
+    if fill ~= "" then
+        local Ct, r, N = table.unpack( sphere.horizon )
+        local front, back = ld.cutpolyline3d(F, {Ct,N},true)
+        local inside
+        if pt3d.abs(A-O) < R then -- intersection
+            local I,r,n = ld.interPS(P, {O,R})
+            local J, u, v = ld.orthoframe(P)
+            J = I+r*u            
+            local A1, B1 = table.unpack( self:Sphere_tangency(O,R,P) )
+            if A1 ~= nil then
+                front = front[1]; back = back[1]
+                local J = front[1]
+                if pt3d.abs(J-A1) > pt3d.abs(J-B1) then A1, B1 = B1, A1 end
+                table.append(front, {B1,"l",I,A1,r,-1,n,"ca","cl"})
+                table.append(back, {A1,"l",I,B1,r,-1,n,"ca","cl"})
+            elseif visibledot(I) then --visible circle
+                front = front[1]
+                table.append(front, {"l","cl",J,"m",I,n,"c"})
+                filleo = true
+            else  -- invisible circle
+                back = back[1]
+                table.append(back, {"l","cl",J,"m",I,n,"c"})
+                filleo = true
+            end
+            inside = {J,"m",I,n,"c"}
+        else
+            front = ld.polyline2path3d(front,true)
+            back = ld.polyline2path3d(back,true)
+        end
+        local style, color = "noline", fill
+        if fillopacity == 1 then style = args.style or self.param.linestyle end
+        --self:DSaddback(back, options, false); 
+        tblInsert(before_sphere, {back,style,color,nil,nil,nil,fill,fillopacity,filleo})
+        tblInsert(inside_sphere, {inside,"noline",nil,nil,nil,nil,fill,fillopacity})
+        --self:DSaddfront(front, options, false)
+        tblInsert(after_sphere, {front,style,color,nil,nil,nil,fill,fillopacity,filleo})
+        --self:DSaddback(bck, args.color)
+    end
     args.close = true
     self:DSpolyline(F,args)
     if trace then args.label=nil; self:DScircle(P,args) end
@@ -1495,8 +1567,7 @@ function ld.graph3d:Deighth_sphere(O,r,dir1,dir2,dir3,options)
     local edgestyle = options.edgestyle or self.param.linestyle
     local edgewidth = options.edgewidth or self.param.linewidth
     local edgecolor = options.edgecolor or self.param.linecolor
-    local hiddenstyle = options.hiddenstyle or ld.Hiddenlinestyle
-    --if not ld.Hiddenlines then hiddenstyle = "noline" end
+    local hiddenstyle = options.hiddenstyle or ld.Hiddenlinestyle    
     local mode = options.mode or ld.mShaded
     local outline = options.outline or false
     local s = {O, r}
@@ -1519,7 +1590,8 @@ function ld.graph3d:Deighth_sphere(O,r,dir1,dir2,dir3,options)
                 self:Dpath3d( {f[1],O,f[3],r,1,"ca",O,"l","cl"}, options_tikz..color2)
             elseif #frt > 0 then -- spherical part
                 self:Beginclip(frt)
-                    self:Dsphere(O,r, {color=color, mode=ld.mBorder, opacity=opacity, edgestyle="noline"})
+                    self:Dsphere(O,r, 
+                        {gradient=options.gradient, color=color, mode=ld.mBorder, opacity=opacity, edgestyle="noline"})
                 self:Endclip(outline and (edgestyle ~= "noline"), edgestyle..","..edgecolor..",line width="..ld.strReal(edgewidth/30,2))
             end
         end
@@ -1548,8 +1620,7 @@ function ld.graph3d:Dquater_sphere(O,r,dir1,dir2,options)
     local edgestyle = options.edgestyle or self.param.linestyle
     local edgewidth = options.edgewidth or self.param.linewidth
     local edgecolor = options.edgecolor or self.param.linecolor
-    local hiddenstyle = options.hiddenstyle or ld.Hiddenlinestyle
-    --if not ld.Hiddenlines then hiddenstyle = "noline" end
+    local hiddenstyle = options.hiddenstyle or ld.Hiddenlinestyle    
     local mode = options.mode or ld.mShaded
     local outline = options.outline or false
     local s = {O, r}
@@ -1571,7 +1642,7 @@ function ld.graph3d:Dquater_sphere(O,r,dir1,dir2,options)
         end
         if (#frt > 0)  then -- spherical part
             self:Beginclip(frt)
-                self:Dsphere(O,r, {color=color, mode=ld.mBorder, opacity=opacity, edgestyle="noline"})
+                self:Dsphere(O,r, {gradient=options.gradient, color=color, mode=ld.mBorder, opacity=opacity, edgestyle="noline"})
             self:Endclip(outline and (edgestyle ~= "noline"), edgestyle..","..edgecolor..",line width="..ld.strReal(edgewidth/30,2))
         end
     end
@@ -1582,7 +1653,8 @@ function ld.graph3d:Dquater_sphere(O,r,dir1,dir2,options)
         end
         if style ~= noline then
             local options_tikz = style..","..edgecolor..",line width="..ld.strReal(edgewidth/10,2)
-            self:Dpath3d({C,B,"l",O,C,r,1,-dir2,"ca",O,B,r,1,-dir1,"ca","cl"}, options_tikz)
+            self:Dpath3d({C,B,"l",O,C,r,1,-dir2,"ca",O,B,r,1,-dir1,"ca"}, options_tikz)
+            self:Dpath3d(frt, options_tikz)
         end
     end
 end
@@ -1598,8 +1670,7 @@ function ld.graph3d:Dhalf_sphere(O,r,dir1,options)
     local edgestyle = options.edgestyle or self.param.linestyle
     local edgewidth = options.edgewidth or self.param.linewidth
     local edgecolor = options.edgecolor or self.param.linecolor
-    local hiddenstyle = options.hiddenstyle or ld.Hiddenlinestyle
-    --if not ld.Hiddenlines then hiddenstyle = "noline" end
+    local hiddenstyle = options.hiddenstyle or ld.Hiddenlinestyle    
     local mode = options.mode or ld.mShaded
     local outline = options.outline or false
     local s = {O, r}
@@ -1622,9 +1693,10 @@ function ld.graph3d:Dhalf_sphere(O,r,dir1,options)
             end
         end
         self:Dcut_sphere(O,r,{O,dir1},
-            {color=color,mode=ld.mBorder,opacity=opacity,edgestyle=(outline and edgestyle) or "noline", outline=outline, edgewidth=edgewidth,edgecolor=edgecolor, visibletrace=visible_opt, hiddentrace=hidden_opt})
-    elseif style ~= noline then -- Wireframe
-        local options_tikz = style..","..edgecolor..",line width="..ld.strReal(edgewidth/10,2)
-        self:Dpath3d({B,O,dir1,"c"}, options_tikz)
+            {gradient=options.gradient, color=color,mode=ld.mBorder,opacity=opacity,edgestyle=(outline and edgestyle) or "noline", outline=outline, edgewidth=edgewidth,edgecolor=edgecolor, visibletrace=visible_opt, hiddentrace=hidden_opt})
+    elseif style ~= "noline" then -- Wireframe
+        --local options_tikz = style..","..edgecolor..",line width="..ld.strReal(edgewidth/10,2)
+        --self:Dpath3d({B,O,dir1,"c"}, options_tikz)
+        self:Dcut_sphere(O,r,{O,dir1}, {color="", outline=true, hiddentrace=style, edgestyle=style, edgecolor=edgecolor,edgewidth=edgewidth})
     end
 end

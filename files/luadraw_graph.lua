@@ -1,6 +1,6 @@
 -- luadraw_graph.lua (chargé par luadraw_graph2d.lua)
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -805,14 +805,21 @@ function luadraw_graph:Dimplicit(f,args)
 -- dessin d'une courbe implicite d'équations f(x,y)=0 dans le pavé [x1,x2]x[y1,y2]
 -- args est une table à 3 entrées args = { view = {x1,x2,y1,y2}, grid = {50,50}, draw_options = "" }
 -- view détermine la zone de dessin [x1,x2]x[y1,y2] et grid donne le nombre de subdivisions sur x et sur y
+-- grid ={n1,n2} or grid = {{x1,..xp},{y1,..,yn}}
     args = args or {}
     local win = args.view or self.param.coordsystem
     local grid = args.grid or {50,50}
     local draw_options = args.draw_options or ""
-    local x1, x2, y1, y2 = table.unpack(win)
-    if x1 > x2 then x1, x2 = x2, x1 end
-    if y1 > y2 then y1, y2 = y2, y1 end
-    local C = ld.implicit(f,x1,x2,y1,y2,grid)
+    local xymesh = args.xymesh
+    local C
+    if type(grid[1]) == "number" then
+        local x1, x2, y1, y2 = table.unpack(win)
+        if x1 > x2 then x1, x2 = x2, x1 end
+        if y1 > y2 then y1, y2 = y2, y1 end
+        C = ld.implicit(f,x1,x2,y1,y2,grid)
+    else
+        C = ld.implicit(f,grid)
+    end
     if C ~= nil then self:Dpolyline(C,false,draw_options) end
 end
 
@@ -1345,7 +1352,6 @@ function luadraw_graph:Dcommon_tangent(p1, p2, options)
 end
 
 function luadraw_graph:Dparallel_tangent(p, t0, options)
--- dessin des tangentes communes aux courbes paramétrées par p1:t ->p1(t), et p2:t ->p2(t)
 -- options = {t={t1,t2}, draw_options="", scale=1, out=nil}
 -- t : bornes de l'intervalle de recherche
 -- draw_options : pour le dessin des droites

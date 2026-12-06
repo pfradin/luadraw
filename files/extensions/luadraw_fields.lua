@@ -1,6 +1,6 @@
 -- luadraw_fields2d.lua
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -20,29 +20,50 @@ function ld.field(f,x1,x2,y1,y2,grid,long)
 -- champ de vecteurs dans le pavé [x1,x2]x[y1,y2]
 -- f fonction de deux variables à valeurs dans R^2
 -- grid = {nbx, nby} : nombre de vecteurs suivant x et suivant y
--- long = longueur d'un vecteur
+-- long = longueur d'un vecteur ou long="norm" ou long={"norm",scale} longueur proportionnelle à la norme du vecteur
     local F = function(u,v)
         return ld.evalf(f,u,v) -- protected evaluation
     end
     if grid == nil then grid = {25,25} end
-    local deltax, deltay = (x2-x1)/(grid[1]-1), (y2-y1)/(grid[2]-1) -- pas suivant x et y
-    if long == nil then long = math.min(deltax,deltay) end -- longueur par défaut
-    local vectors = {} -- contiendra la liste des vecteurs
-    local x, y, v = x1 + deltax/2
+    local deltax, deltay, scale = (x2-x1)/(grid[1]-1), (y2-y1)/(grid[2]-1), 1 -- pas suivant x et y
+    if type(long) == "table" then
+        long, scale = table.unpack(long)
+        scale = scale or 1
+    end
+    local norm = (long == "norm")
+    if norm or (long == nil) then long = math.max(deltax,deltay) end -- longueur par défaut
+    local maxnorm = 0
+    local vectors, idx = {}, 0 -- contiendra la liste des vecteurs
+    local x, y, v, N = x1 + deltax/2
     for _ = 1, grid[1]-1 do -- parcours suivant x
         y = y1 + deltay/2
         for _ = 1, grid[2]-1 do -- parcours suivant y
             v = F(x,y) -- on suppose que v est bien défini
             if v ~= nil then
                 v = Z(v[1],v[2]) -- passage en complexe
-                v = cpx.normalize(v)
                 if v ~= nil then
-                    tblInsert(vectors, {Z(x,y)-long/2*v, Z(x,y)+long/2*v} ) -- on ajoute le vecteur
+                    N = cpx.abs(v)
+                    if norm then
+                        if N > maxnorm then maxnorm = N end
+                        idx = idx+1; vectors[idx] = {Z(x,y),long/2*v} -- on ajoute le point et le vecteur
+                    else
+                        if N > 0 then
+                            v = v/N
+                            idx = idx+1; vectors[idx] = {Z(x,y)-long/2*v, Z(x,y)+long/2*v} -- on ajoute le vecteur
+                        end
+                    end
                 end
             end
             y = y+deltay
         end
         x = x+deltax
+    end
+    if norm then
+        for k = 1, idx do
+            local a,u = table.unpack(vectors[k])
+            u = scale*u/maxnorm
+            vectors[k] = {a-u,a+u}
+        end
     end
     return vectors -- on renvoie le résultat (ligne polygonale)
 end
@@ -140,14 +161,14 @@ if ld.graph3d ~= nil then -- luadraw with option 3d
         local deltau, deltav = (u2-u1)/(grid[1]-1), (v2-v1)/(grid[2]-1)
         length = length or math.min(deltau,deltav)
         local h = 1e-6
-        local vectors = {}
+        local vectors, idx = {}, 0
         local u, v, V = u1+deltau/2 -- variables must be declared to be local
         for i = 1, grid[1]-1 do
             v = v1 + deltav/2 --To prevent vectors from originating outside the surface
             for j = 1, grid[2]-1 do
                 V = vectorAt(P,Dpu,Dpv,F,u,v,length,arrows)
                 if V ~= nil then 
-                    tblInsert(vectors,V) 
+                    idx = idx+1; vectors[idx] = V
                 end
                 v = v + deltav
             end
@@ -191,30 +212,30 @@ if ld.graph3d ~= nil then -- luadraw with option 3d
         umesh, vmesh = ld.linspace(u1,u2,nbu), ld.linspace(v1,v2,nbv)
         length = length or 0.25
         local S = {}
-        for _,u in ipairs(umesh) do
+        for i,u in ipairs(umesh) do
             local aux = {}
-            for _,v in ipairs(vmesh) do
-                tblInsert(aux,F(u,v))
+            for j,v in ipairs(vmesh) do
+                aux[j] = F(u,v)
             end
-            tblInsert(S,aux)
+            S[i] = aux
         end
-        local rep, vectors = {}, {}
-        local A, last, cij
+        local rep, vectors, Ir, Iv, Ia = {}, {}, 0, 0, 0
+        local A, last, cij, aux
         for i = 1, nbu-1 do
             for j = 1, nbv-1 do
-                aux = {}; cij = {(umesh[i]+umesh[i+1])/2, (vmesh[j]+vmesh[j+1])/2}
+                aux = {}; Ia = 0; cij = {(umesh[i]+umesh[i+1])/2, (vmesh[j]+vmesh[j+1])/2}
                 A = S[i][j]; first = A; last = A
-                if A ~= cpx.Jump then tblInsert(aux,A) end
+                if A ~= cpx.Jump then Ia = Ia+1; aux[Ia] = A end
                 A = S[i+1][j]
-                if (A ~= cpx.Jump) and ((last == cpx.Jump) or different(A,last)) then tblInsert(aux,A); last = A end
+                if (A ~= cpx.Jump) and ((last == cpx.Jump) or different(A,last)) then Ia = Ia+1; aux[Ia] = A; last = A end
                 A = S[i+1][j+1]
-                if (A ~= cpx.Jump) and ((last == cpx.Jump) or different(A,last)) then tblInsert(aux,A); last = A end
+                if (A ~= cpx.Jump) and ((last == cpx.Jump) or different(A,last)) then Ia = Ia+1; aux[Ia] = A; last = A end
                 A = S[i][j+1]
-                if (A ~= cpx.Jump) and ((last == cpx.Jump) or different(A,last)) and ((first == cpx.Jump) or different(A,first)) then tblInsert(aux,A) end
+                if (A ~= cpx.Jump) and ((last == cpx.Jump) or different(A,last)) and ((first == cpx.Jump) or different(A,first)) then Ia = Ia+1; aux[Ia] = A end
                 if #aux > 2 then 
                     local V = vectorAt(P,Dpu,Dpv,f1,cij[1],cij[2],length,arrows)
-                    if V == nil then tblInsert(vectors,"nil") else tblInsert(vectors,V) end
-                    tblInsert(rep, {aux, #vectors}) 
+                    if V == nil then Iv = Iv+1; vectors[Iv] = "nil" else Iv = Iv+1; vectors[Iv] = V end
+                    Ir = Ir+1; rep[Ir] =  {aux, #vectors}
                 end
             end
         end
@@ -270,12 +291,12 @@ if ld.graph3d ~= nil then -- luadraw with option 3d
                
         local surf, vectors = surfacefield2(p,f,domain[1],domain[2],domain[3],domain[4],args.grid,args.length,addarrows)
         if not ld.isID3d(self.matrix3d) then vectors = self:Mtransform3d(vectors) end
-        local facets = {}
+        local facets, If = {}, 0
         for _,F in ipairs(surf) do
             local face, index = table.copy(F[1]), F[2]
             if clip then face = ld.clip3d(face,self:Box3d())[1] end
             if (face ~= nil) and (not ld.isID3d(self.matrix3d)) then face = self:Mtransform3d(face) end
-            if (face ~= nil) and (#face>2) then tblInsert(face,index); tblInsert(facets,face) end
+            if (face ~= nil) and (#face>2) then tblInsert(face,index); If = If+1; facets[If] = face end
         end
         local oldmatrix = self.matrix3d
         self.matrix3d = ld.ID3d

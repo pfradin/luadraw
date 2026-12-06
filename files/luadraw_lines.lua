@@ -1,6 +1,6 @@
 -- luadraw_lines.lua (chargé par luadraw__calc)
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -151,7 +151,7 @@ function ld.arc(B,A,C,r,sens)
     local p = function(t)
             return A + r*cpx.exp(cpx.I*t)
         end
-    local nbdots = math.ceil(math.abs(fin-deb)*12/math.pi)
+    local nbdots = 1 + math.ceil(math.abs(fin-deb)*12/math.pi)
     return ld.parametric(p,deb,fin,nbdots)
 end
 
@@ -407,7 +407,7 @@ function ld.ellipticarc(b, a, c, rx, ry, sens, inclin)
     local p = function(t)
             return a + f*Z(rx*math.cos(t),ry*math.sin(t))
         end
-    local nbdots = math.ceil(math.abs(t2-t1)*12/math.pi)
+    local nbdots = 1 + math.ceil(math.abs(t2-t1)*12/math.pi)
     return ld.parametric(p,t1,t2,nbdots)
 end
 
@@ -1210,16 +1210,11 @@ function ld.implicit_inequality(f,sg,x1,x2,y1,y2,grid)
 -- sg = ">" or "<"
 -- returns the outline of the region satisfying the condition f(x,y)>0 or f(x,y)<0 in [x1;x2]x[y1;y2]
 -- grid = {n1, n2} which means that the interval [x1,x2] is cut into n1 pieces, and the interval [y1,y2] into n2 pieces.
-    local tolerance = 1e-6
-    
-    local dist = function(a,b)
-            return cpx.abs(b-a)
-        end
-    
+   
     local dicho = function(a,b) -- a,b sont deux tables { Z(x,y),f(x,y)}  retourne "none" ou un point
             local z1, z2, f1, f2 = a[1], b[1], a[2], b[2]
             if f1*f2 <= 0 then
-                for _ = 1, 10 do --while cpx.abs(z2-z1) >= tolerance do
+                for _ = 1, 5 do --while cpx.abs(z2-z1) >= tolerance do
                     local z3 = (z1+z2)/2
                     local fm = f(z3.re,z3.im)
                     if f1*fm <= 0 then  z2 = z3 else z1 = z3; f1=fm end
@@ -1275,6 +1270,8 @@ function ld.implicit_inequality(f,sg,x1,x2,y1,y2,grid)
             local m2 = AretesH[I][J] --point sur arête horizontale basse de la maille
             local m3 = AretesV[I][J+1] --point sur arête verticale droite de la maille
             local m4 = AretesH[I+1][J] --point sur arête horizontale haute de la maille
+            local m5 = (Grid[I][J+1][2]*Grid[I+1][J][2] <=0 ) -- test changement de signe sur diag descendante
+            local m6 = (Grid[I][J][2]*Grid[I+1][J+1][2] <= 0)           
             if (m1 == "none") and (m2 == "none") and (m3 == "none") and (m4 == "none") then
                 -- maille non coupée, on teste si elle est du bon côté
                 if test(a[2]) then --maille dans la solution
@@ -1325,26 +1322,30 @@ function ld.implicit_inequality(f,sg,x1,x2,y1,y2,grid)
                     end
                 end
                 if m1 ~= "none" then
-                    if (m2 ~= "none") then
+                    if (m2 ~= "none") and (m3 ~= "none") and (m4 ~= "none") then
+                        n = n+1; rep[n] = {m1,m3} --tblInsert( rep, {m1,m3} )
+                    elseif (m2 ~= "none") and m6 then
                         n = n+1; rep[n] = {m1,m2} --table.insert( rep, {m1,m2} )
-                    else if (m3 ~= "none") then
+                    else if (m3 ~= "none") and ((m5) or (m6)) then
                             n = n+1; rep[n] = {m1,m3} --table.insert( rep, {m1,m3} )
-                        else if (m4 ~= "none") then
+                        else if (m4 ~= "none") and m5 then
                                 n = n+1; rep[n] = {m1,m4} --table.insert( rep, {m1,m4} )
                              end
                         end
                     end
                 end
                 if m2 ~= "none" then
-                    if (m3 ~= "none") then
+                    if (m1 ~= "none") and (m3 ~= "none") and (m4 ~= "none") then
+                        n = n+1; rep[n] = {m2,m4} --tblInsert( rep, {m2,m4} )
+                    elseif (m3 ~= "none") and m5 then
                         n = n+1; rep[n] = {m3,m2} --table.insert( rep, {m3,m2} )
-                    else    if (m4 ~= "none") then
+                    else    if (m4 ~= "none") and ((m5) or (m6)) then
                                 n = n+1; rep[n] = {m4,m2} --table.insert( rep, {m4,m2} )
                             end
                     end
                 end
-                if (m3 ~= "none") then
-                    if (m4 ~= "none") then
+                if (m3 ~= "none") and ((m2 == "none") or (m1== "none")) then
+                    if (m4 ~= "none") and m6 then
                        n = n+1; rep[n] = {m3,m4} --table.insert( rep, {m3,m4} )
                     end
                 end
@@ -1834,7 +1835,7 @@ function ld.path(chemin,nbdots)
         end
     end
     
-    if #crt > 0 then tblInsert(res, crt) end    
+    if #crt > 0 then tblInsert(res, crt) end 
     if #res > 0 then return  res end
 end
 

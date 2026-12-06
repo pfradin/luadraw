@@ -1,6 +1,6 @@
 -- luadraw_lines3d.lua (chargé par luadraw__graph3d)
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -73,9 +73,10 @@ function ld.parametric3d(p,t1,t2,nbdots,discont,nbdiv)
     local dep = t1
     local fin = t2
     local nb = (nbdots or 40)
-    local pas = (fin - dep) / (nb-1)
+    local T = ld.linspace(t1,t2,nb)    
+    --local pas = (fin - dep) / (nb-1)
     local cp = {} -- composante connexe courante
-    local t = dep
+    --local t = dep
     local count = 0
     local seuil = 3--math.abs(pas)*2.5 --empirique
     
@@ -127,8 +128,9 @@ function ld.parametric3d(p,t1,t2,nbdots,discont,nbdiv)
     local prec = nil -- point précédent le point courant
     local tPrec = nil -- valeur de t précédente
     local z = nil -- point courant
-    for _ = 1, nb do
-        A = p(t)
+    for k = 1, nb do
+        t = T[k]
+        A = ld.evalf(p,t) --p(t)
         if (A == nil) or notDef(A.x) or notDef(A.y) or notDef(A.z) then A = nil end
         if (A ~= nil) then
             if  (prec ~= nil) or ( (prec == nil) and (t > dep) ) then
@@ -142,7 +144,7 @@ function ld.parametric3d(p,t1,t2,nbdots,discont,nbdiv)
         end
         tPrec = t
         prec = A
-        t = t + pas
+        --t = t + pas
     end
     if (not lastJump) and (count > 1) then tblInsert(curve, cp) end -- dernière composante
     if #curve > 0 then return curve end

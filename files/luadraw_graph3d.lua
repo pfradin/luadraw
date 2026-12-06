@@ -1,6 +1,6 @@
 -- luadraw_graph3d.lua
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -33,8 +33,8 @@ local tblAppend = table.append
 require 'luadraw_transformations3d'
 require 'luadraw_lines3d'
 require 'luadraw_build3d'
-local Tscene3d = require 'luadraw_scene3d'
-local Scene3d 
+Tscene3d = require 'luadraw_scene3d'
+--local Scene3d 
 ld.projection_mode = "ortho"
 local projection_msg = {
     ["ortho"] = "orthographic projection", 
@@ -276,6 +276,7 @@ function luadraw_graph3d:new(args) -- argument de la forme :
             end
         end 
     end
+    graph3d.Scene3d = nil
     -- infos sur le graphe
     print("\n3d window = ", table.unpack(graph3d.param.viewport3d))
     print("projection mode = ", projection_msg[ld.projection_mode])
@@ -852,6 +853,7 @@ function luadraw_graph3d:Sortfacet(F,backculling)
 -- le long de l'axe (O,n); de la plus petite côte à la plus grande
 -- backculling = true/false (élimine les facettes non visibles)
 -- la fonction renvoie une liste de facettes avec coordonnées 3d
+    if (F == nil) or (#F == 0) then return end
     if #F == 1 then return F end
     local F1 = F
     if not isID3d(self.matrix3d) then F1 = self:Mtransform3d(F) end
@@ -1142,8 +1144,7 @@ function luadraw_graph3d:Adjust_color(F,color,contrast,twoside, tbl_format) -- u
 -- returns a color (string), normal vector and coef
     contrast = contrast or 1
     if twoside == nil then twoside = true end
-    tbl_format = tbl_format or false
-    tbl_format = tbl_format and (type(color) == "table") -- rgb table format
+    if tbl_format == nil then tbl_format  = (type(color) == "table") end -- rgb table format
     local A, B, C, k, n, m, coef, ok, newcolor, N, r, g, b, neg, c, G, V
     if ld.projection_mode == "central" then G = pt3d.isobar3d(F); V = pt3d.normalize(ld.camera-G)
     else V = self.Normal
@@ -1354,6 +1355,7 @@ function luadraw_graph3d:Dfacet(F,args)
     args.edgewidth = args.edgewidth or self.param.linewidth
     args.opacity = args.opacity or 1
     args.backcull = args.backcull or false
+    args.sort = args.sort or "painter" -- or "none" or "topo"
     args.clip = args.clip or false
     args.reverse = args.reverse or false
     args.color = args.color or "white"
@@ -1370,7 +1372,14 @@ function luadraw_graph3d:Dfacet(F,args)
     local oldlinecolor = self.param.linecolor
     local oldlinewidth = self.param.linewidth    
     if isPoint3d(F[1]) then F = {F} end --pour avoir une liste de facettes
-    local S = self:Sortfacet(F,args.backcull)
+    local S
+    if args.sort == "painter" then
+        S = self:Sortfacet(F,args.backcull)
+    elseif args.sort == "topo" then
+        S = self:SortfacetTopo(F,args.backcull)
+    elseif args.sort == "none" then
+        S = F
+    end
     local coul = args.color
     if (args.mode == 0) then -- arêtes seulement
         if args.usepalette ~= nil then
@@ -1416,13 +1425,15 @@ function luadraw_graph3d:Dmixfacet(...) --Dmixfacet(F1,args1, F2,args2, ...)
     local color = "white"
     local opacity = 1
     local usepalette = nil
-    local S, face, args = {}
+    local sort = "painter" -- or "none"
+    local S, idx, face, args = {}, 0
     for k,F in ipairs{...} do
         if k%2 == 1 then 
             face = F
         else
             args = F
             if args.mode == nil then args.mode = mode else mode = args.mode end
+            if args.sort ~= nil then sort = args.sort end
             if args.contrast == nil then args.contrast = contrast else contrast = args.contrast end
             if args.edgestyle == nil then args.edgestyle = edgestyle else edgestyle = args.edgestyle end
             if args.edgecolor == nil then args.edgecolor = edgecolor else edgecolor = args.edgecolor end
@@ -1449,7 +1460,7 @@ function luadraw_graph3d:Dmixfacet(...) --Dmixfacet(F1,args1, F2,args2, ...)
             end            
             for _, f in ipairs(face) do
                 tblInsert(f,args) -- chaque facette est accompagnée de ses arguments
-                tblInsert(S,f)
+                idx = idx+1; S[idx] = f
             end
         end
     end
@@ -1463,7 +1474,13 @@ function luadraw_graph3d:Dmixfacet(...) --Dmixfacet(F1,args1, F2,args2, ...)
     local oldlinecolor = self.param.linecolor
     local oldlinewidth = self.param.linewidth  
     local coul
-    S = self:Sortfacet(S)
+    if sort == "painter" then
+        S = self:Sortfacet(S)
+    elseif sort == "topo" then
+        --S = self:SortfacetTopo(S)
+    elseif sort ~= "none" then
+        return
+    end
     for _,F in ipairs(S) do
         args = table.remove(F)
         self:Lineoptions(args.edgestyle,args.edgecolor,args.edgewidth)
@@ -1513,7 +1530,7 @@ function luadraw_graph3d:addFacet(facet,args)
 -- facet : une facette ou une liste de facettes (avec points 3d)
 -- args table à 13 champs
 -- {color="white", opacity=1, boxed=false, backcull=false,clip=false edgewidth=6, edge=false, edgecolor="black", hidden=false, hiddenstyle="dotted", contrast=1, twoside=false, matrix=ID3d, usepalette=nil}
-    if facet == nil then return {{"nul"}} end
+    if (facet == nil) or (#facet == 0) then return {{"nul"}} end
     args = args or {}
     if isPoint3d(facet[1]) then facet = {facet} end
     local color = args.color or "white"
@@ -1760,7 +1777,7 @@ end
 
 function luadraw_graph3d:Dscene3d(...)
 -- construit et affiche une scène 3d
-    Scene3d = Tscene3d:new()
+    self.Scene3d = Tscene3d:new()
     sortedcount = 0
     ld.nbsplit = 0
     local listfacet, listwall, listseg, listdot, listlabel, listhidden = {}, {}, {}, {}, {}, {}
@@ -1783,32 +1800,32 @@ function luadraw_graph3d:Dscene3d(...)
         end
     end
     for _, F in ipairs(listwall) do -- insertion de facettes séparatrices
-        Scene3d:Addsep(table.unpack(F))
+        self.Scene3d:Addsep(table.unpack(F))
     end
     for _, F in ipairs(listfacet) do -- insertion des facettes 
-        Scene3d:Addfacet(table.unpack(F))
+        self.Scene3d:Addfacet(table.unpack(F))
     end    
     for _, S in ipairs(listseg) do -- insertion des segments
         local lseg, style, color, width, opacity, local_tikz = table.unpack(S)
         for _, seg in ipairs(lseg) do -- lseg est la liste de segments
-            Scene3d:Addseg(seg,style,color,width,opacity,self.Normal,local_tikz)
+            self.Scene3d:Addseg(seg,style,color,width,opacity,self.Normal,local_tikz)
         end
     end
     for _, D in ipairs(listdot) do -- insertion des points
         local ldot, style, color, scale = table.unpack(D)
         for _, dot in ipairs(ldot) do -- lseg est la liste de segments
-            Scene3d:Adddot(dot,style,color,scale,self.Normal)
+            self.Scene3d:Adddot(dot,style,color,scale,self.Normal)
         end
     end
     for _, L in ipairs(listlabel) do -- insertion des labels
         tblInsert(L,self.Normal)
-        Scene3d:Addlabel(table.unpack(L))
+        self.Scene3d:Addlabel(table.unpack(L))
     end
-    print("\n element in tree=",Scene3d:nb())
+    print("\n element in tree=",self.Scene3d:nb())
     print("split facet=",ld.nbsplit)
     self:Saveattr()
     self.matrix3d = ID3d
-    Scene3d:Display(self)
+    self.Scene3d:Display(self)
     self:Filloptions("none",nil,1)
     for _, H in ipairs(listhidden) do
         local L, color, width, style = table.unpack(H)
@@ -1952,7 +1969,7 @@ function luadraw_graph3d:addPlaneEq(coef,args)
     local P = ld.planeEqn(a,b,c,d)
     if P == nil then return {{"nul"}}
     else
-        return self:addPlane({A,n},args)
+        return self:addPlane(P,args)
     end
 end
 

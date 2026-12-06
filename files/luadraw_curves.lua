@@ -1,6 +1,6 @@
 -- luadraw_curves.lua (chargé par luadraw__calc)
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -27,12 +27,13 @@ function ld.parametric(p,t1,t2,nbdots,discont,nbdiv) --new version, experimantal
     local dep = t1
     local fin = t2
     local nb = (nbdots or 40)
+    local T = ld.linspace(t1,t2,nb)    
     local pas = (fin - dep) / (nb-1)
+    local seuil = math.abs(pas)*5 --empirique    
     local cp = {} -- composante connexe courante
-    local t = dep
+    --local t = dep
     local count = 0
-    local seuil = math.abs(pas)*5 --empirique
-
+    
     local closeCp = function()
             if count > 1 then
                 tblInsert(curve, cp)
@@ -53,7 +54,7 @@ function ld.parametric(p,t1,t2,nbdots,discont,nbdiv) --new version, experimantal
             if saut then closeCp() end -- fermer la composante connexe
         else
             local tm = (t1 + t2) / 2  -- dichotomie
-            local fm = p(tm)
+            local fm = ld.evalf(p,tm) --p(tm)
             if (fm ~= nil) then
                 if (f1 ~= nil) and (f2 ~= nil) then
                     if d12 == nil then d12 = cpx.abs(f2-f1) end
@@ -79,7 +80,8 @@ function ld.parametric(p,t1,t2,nbdots,discont,nbdiv) --new version, experimantal
     local prec = nil -- point précédent le point courant
     local tPrec = nil -- valeur de t précédente
     local z = nil -- point courant
-    for _ = 1, nb do
+    for k = 1, nb do
+        t = T[k]
         z = ld.evalf(p,t)
         if (z == nil) or ld.notDef(z.re) or ld.notDef(z.im) then z = nil end
         if (z ~= nil) then
@@ -94,7 +96,8 @@ function ld.parametric(p,t1,t2,nbdots,discont,nbdiv) --new version, experimantal
         end
         tPrec = t
         prec = z
-        t = t + pas
+        --t = t + pas
+        --if t > t2 then t = t2 end
     end
     if (not lastJump) and (count > 1) then tblInsert(curve, cp) end -- dernière composante
     if #curve > 0 then return curve end
@@ -212,41 +215,51 @@ function ld.stepfunction(def,discont)
     if #res > 0 then return res end
 end
 
-function ld.implicit(f,x1,x2,y1,y2,grid)
+function ld.implicit(f,x1,x2,y1,y2,grid) -- or ld.implicit(f,uvmesh)
 -- renvoie une liste de segments constituant la courbe implicite d'équation f(x,y)=0 dans le pavé [x1,x2]X[y1,y2]
 -- grid = {n1, n2} ce qui signifie que l'intervalle [x1,x2] est découpé en n1 morceaux, et l'intervalle [y1,y2] en n2 morceaux.
-    local tolerance = 1e-6
-    
-    local dist = function(a,b)
-            return cpx.abs(b-a)
-        end
-    
-    local dicho = function(a,b) -- a,b sont deux tables { Z(x,y),f(x,y)}  retourne "none" ou un point
+    local dicho
+    local max = 1
+    dicho = function(a,b,niv) -- a,b sont deux tables { Z(x,y),f(x,y)}  retourne "none" ou un point
+            niv = niv or 1
             local z1, z2, f1, f2 = a[1], b[1], a[2], b[2]
+            local z3 = (z1+z2)/2
+            local fm = f(z3.re,z3.im)            
             if f1*f2 <= 0 then
-                for _ = 1, 10 do --while cpx.abs(z2-z1) >= tolerance do
-                    local z3 = (z1+z2)/2
-                    local fm = f(z3.re,z3.im)
-                    if f1*fm <= 0 then  z2 = z3 else z1 = z3; f1=fm end
+                for _ = 1, 5 do --while cpx.abs(z2-z1) >= tolerance do
+                    if f1*fm <= 0 then  z2 = z3 else z1 = z3; f1 = fm end
+                    z3 = (z1+z2)/2; fm = f(z3.re,z3.im)            
                 end
                 return (z1+z2)/2
+            elseif niv < max then
+                local left = dicho(a,{z3,fm},niv+1)
+                if left == "none" then return dicho({z3,fm},b,niv+1) end
+            else return "none"
             end
-            return "none"
         end
-    
-    local  N, P = grid[2], grid[1]    
-    local xpas, ypas = (x2-x1)/P, (y2-y1)/N
+        
+    local xlist, ylist, N, P
+    if type(x1) ~= "number" then 
+        xlist, ylist = x1[1], x1[2]
+        P, N = #xlist-1, #ylist-1
+    else
+        N, P = grid[2], grid[1]    
+        --local xpas, ypas = (x2-x1)/P, (y2-y1)/N
+        xlist, ylist =ld.linspace(x1,x2,N+1), ld.linspace(y1,y2,P+1)
+    end
     local Grid = {} -- grille de points { Z(xi,yj), f(xi,yj) }
     local y = y1    
     for i = 1, N+1 do
         local ligne = {}
+        y = ylist[i]
         local x = x1
         for j = 1, P+1 do
+            x = xlist[j]
             ligne[j] = {Z(x,y), f(x,y)} --tblInsert(ligne, {Z(x,y), f(x,y)} )
-            x = x+xpas
+            --x = x+xpas
         end
         Grid[i] = ligne --tblInsert(Grid, ligne)
-        y = y+ypas
+        --y = y+ypas
     end
     local AretesV = {}
     for I = 1, N do
@@ -271,10 +284,12 @@ function ld.implicit(f,x1,x2,y1,y2,grid)
             local m2 = AretesH[I][J] --point sur arête horizontale basse de la maille
             local m3 = AretesV[I][J+1] --point sur arête verticale droite de la maille
             local m4 = AretesH[I+1][J] --point sur arête horizontale haute de la maille
-            local m5 = true --(Grid[I][J+1][2]*Grid[I+1][J][2] <=0 ) -- test changement de signe sur diag descendante
-            local m6 = true --(Grid[I][J][2]*Grid[I+1][J+1][2] <= 0)
+            local m5 = (Grid[I][J+1][2]*Grid[I+1][J][2] <=0 ) -- test changement de signe sur diag descendante
+            local m6 = (Grid[I][J][2]*Grid[I+1][J+1][2] <= 0)
             if m1 ~= "none" then
-                if (m2 ~= "none") and m6 then
+                if (m2 ~= "none") and (m3 ~= "none") and (m4 ~= "none") then
+                    idx = idx+1; rep[idx] = {m1,m3} --tblInsert( rep, {m1,m3} )
+                elseif (m2 ~= "none") and m6 then
                     idx = idx+1; rep[idx] = {m1,m2} --tblInsert( rep, {m1,m2} )
                 else if (m3 ~= "none") and ((m5) or (m6)) then
                         idx = idx+1; rep[idx] = {m1,m3} --tblInsert( rep, {m1,m3} )
@@ -285,14 +300,16 @@ function ld.implicit(f,x1,x2,y1,y2,grid)
                 end
             end
             if m2 ~= "none" then
-                if (m3 ~= "none") and m5 then
+                if (m1 ~= "none") and (m3 ~= "none") and (m4 ~= "none") then
+                    idx = idx+1; rep[idx] = {m2,m4} --tblInsert( rep, {m2,m4} )
+                elseif (m3 ~= "none") and m5 then
                     idx = idx+1; rep[idx] = {m3,m2} --tblInsert( rep, {m3,m2} )
                 else    if (m4 ~= "none") and ((m5) or (m6)) then
                             idx = idx+1; rep[idx] = {m4,m2} --tblInsert( rep, {m4,m2} )
                         end
                 end
             end
-            if (m3 ~= "none") then
+            if (m3 ~= "none") and ((m2 == "none") or (m1== "none")) then
                 if (m4 ~= "none") and m6 then
                    idx = idx+1; rep[idx] = {m3,m4} --tblInsert( rep, {m3,m4} )
                 end

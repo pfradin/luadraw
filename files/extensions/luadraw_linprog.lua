@@ -1,6 +1,6 @@
 -- luadraw_linprog.lua 
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -32,7 +32,7 @@ end
 ------------------------------- 2D -------------------------------------
 function ld.constraint2d(expr, inverse) 
 -- expr = "a*x+b*y<c" or "a*x+b*y>c"
--- inverse = true/false (nverse orientation or not)
+-- inverse = true/false (inverse orientation or not)
 -- returns a line
     local pos = string.find(expr,"<")
     local sg
@@ -88,10 +88,12 @@ function graph:DlinprogHalfPlanes(...)
     local pattern, fill, label, color, width, style = "none", "", "", self.param.linecolor, self.param.linewidth, self.param.linestyle 
     local box = self:Box2d()
     local poly = self:Box2d()
+    local inverse = true
     local n = select("#", ...)  -- number of arguments
     local sol = (n%2 == 1) --solution needed in, last argument must be a table (variable)
     local function aconstraint()
-        local D = ld.constraint2d(constraint, true) -- inverse orientation
+        if options.inverse ~= nil then inverse = options.inverse end
+        local D = ld.constraint2d(constraint, inverse) -- inverse orientation
         pattern = options.pattern or pattern
         color = options.color or color
         width = options.width or width
@@ -121,7 +123,7 @@ function graph:DlinprogHalfPlanes(...)
         local P = ld.cutpolyline(box,D,true)
         if sol then
             local P1, P2 = ld.cutpolyline(poly,D,true)
-            poly = P2
+            if inverse then poly = P2 else poly = P1 end
         end
         if pattern == "fill" then 
             self:Dpolyline(P,true, 'draw=none, fill='..color..', fill opacity='..opacity)
@@ -135,7 +137,7 @@ function graph:DlinprogHalfPlanes(...)
     for k, arg in ipairs{...} do
         if k%2 == 1 then
             if k == n then 
-                tblAppend(arg,poly[1]) -- polygon solution in the last arg
+                tblAppend(arg,poly[1]) -- out = polygon solution in the last arg
             else constraint = arg
             end
         else 

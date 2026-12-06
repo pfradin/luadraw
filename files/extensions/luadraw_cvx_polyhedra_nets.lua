@@ -1,6 +1,6 @@
 -- luadraw_polyhdron_net.lua (chargé par luadraw_graph2d.lua)
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -76,6 +76,7 @@ end
 
 function ld.unfold_tree(tree, factor, num)
 -- tree = { {ancestor, n1, n2, angle, vertices}, ...}
+-- factor = opening in [0;1]
 -- num est le numéro de facette (rang d'apparition dans P.facets)
     local rep = {}
     local arbre = table.copy(tree)

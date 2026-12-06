@@ -1,6 +1,6 @@
 --- luadraw_scene3d.lua
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -10,6 +10,8 @@
 local ld = luadraw
 local pt3d = ld.pt3d
 local eps = 1e-6
+local tblInsert = table.insert
+local tblAppend = table.append
 
 local Tscene3d = {}
 Tscene3d.__index = Tscene3d
@@ -304,6 +306,52 @@ function Tscene3d:Display(g) -- g est un graphe 3d
         --end
         if self.dev ~= nil then self.dev:Display(g) end        
     end
+end
+
+function Tscene3d:Literaldisplay(g) -- g est un graphe 3d
+    if self.data == nil then return end
+    local rep = {}
+    if self.type == "facet" then
+        if type(self.color) == "string" then self.color = ld.color2rgb(self.color) end
+        local showfacet = function()
+            local opt = {}
+            if g.param.fillopacity == 1 then
+                --g:Lineoptions("solid",self.color,1) 
+                opt.draw = self.color
+            else
+                --g:Lineoptions("noline",self.color,1); 
+                opt.draw = "none"
+            end
+            opt.fill = self.color; opt.close = true; opt.width = 1
+            --g:Filloptions("full",self.color,self.opacity); g:Lineopacity(self.opacity)
+            --g:Dpolyline3d(self.data,true)
+            tblAppend(rep,{ g:Proj3d(self.data),opt})
+        end
+        if self.der ~= nil then rep = self.der:Literaldisplay(g) end
+        showfacet()
+        if self.dev ~= nil then tblAppend(rep,self.dev:Literaldisplay(g)) end
+    elseif (self.type == "wall") or (self.type == "label") then
+        if self.der ~= nil then rep = self.der:Literaldisplay(g) end --la cloison n'est pas dessinée
+        if self.dev ~= nil then tblAppend(rep,self.dev:Literaldisplay(g)) end    
+    elseif self.type == "seg" then -- segment
+        if self.der ~= nil then rep = self.der:Literaldisplay(g) end
+        --g:Lineoptions(self.style,self.color,self.coef); 
+        --g:Lineopacity(self.opacity); g:Filloptions("none")
+        local opt = {}
+        if type(self.color) == "string" then self.color = ld.color2rgb(self.color) end
+        opt.draw = self.color; opt.fill = "none"; opt.width = self.coef
+        tblAppend(rep, {g:Proj3d(self.data),opt})
+        if self.dev ~= nil then tblAppend(rep,self.dev:Literaldisplay(g)) end
+    elseif self.type == "dot" then -- point
+        if self.der ~= nil then rep = self.der:Literaldisplay(g) end
+        local opt, z= {}
+        if type(self.color) == "string" then self.color = ld.color2rgb(self.color) end
+        opt.draw = self.color; opt.fill = "none"; opt.width = 24*self.coef
+        z = g:Proj3d(self.data)
+        tblAppend(rep, {{z,z},opt})
+        if self.dev ~= nil then tblAppend(rep,self.dev:Literaldisplay(g)) end      
+    end
+    return rep
 end
 
 local test = function(tree) -- teste l'équilibrage de l'arbre

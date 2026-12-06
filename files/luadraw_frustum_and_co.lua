@@ -1,6 +1,6 @@
 -- luadraw_frustum_and_co.lua 
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -599,7 +599,8 @@ function ld.graph3d:Dsphere(A,r,args)
 -- A est le sommet, r le rayon
 -- args est une table à 5 champs :
 -- {mode=0/1/2, hiddenstyle="dotted", hiddencolor = linecolor, edgecolor=linecolor,color="", opacity=1}
--- color = "" : pas de remplissage, color ~= "" remplissage avec ball color
+-- color = "" : pas de remplissage, color ~= "" remplissage 
+-- gradient = true remplissage avec ball color, gradient=false remmplissage avec fill
 -- si mode 1 : edgestyle = linestyle, edgecolor = linecolor, edgewidth = linewidth
 -- mode = 0 contour avec équateur
 -- mode = 1 contour avec méridiens et fuseaux
@@ -611,7 +612,8 @@ function ld.graph3d:Dsphere(A,r,args)
     local hiddenstyle = ld.Hiddenlinestyle
     if not ld.Hiddenlines then hiddenstyle = "noline" end
     hiddenstyle = args.hiddenstyle or hiddenstyle
-    
+    local gradient = args.gradient
+    if gradient == nil then gradient = true end
     args.edgestyle = args.edgestyle or self.param.linestyle
     args.edgecolor = args.edgecolor or self.param.linecolor
     args.edgewidth = args.edgewidth or self.param.linewidth    
@@ -629,7 +631,11 @@ function ld.graph3d:Dsphere(A,r,args)
     local V = pt3d.vecK
     self:Filloptions("none","black")
     if args.color ~= "" then
-        self:Filloptions("gradient", "ball color="..args.color, args.opacity)
+        if gradient then 
+            self:Filloptions("gradient", "ball color="..args.color, args.opacity)
+        else
+            self:Filloptions("full", args.color, args.opacity)
+        end
     end
     --self:Dcircle(self:Proj3d(A),r)
     local L = self:Sphere_outline(A,r)

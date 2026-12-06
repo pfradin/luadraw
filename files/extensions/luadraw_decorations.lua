@@ -1,6 +1,6 @@
 -- luadraw_decorated.lua
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -476,6 +476,35 @@ function graph:Darc(B,A,C,r,sens,options)
 end
 
 graph.Ddecoratedarc = graph.Darc
+
+local oldDangle = graph.Dangle
+function graph:Dangle(B,A,C,r,draw_options) -- or Dangle(B,A,C,options)
+    if (r == nil) or (type(r) ~= "table") then 
+        oldDangle(self,B,A,C,r,draw_options)
+        return
+    end
+    local options = r or {}
+    r = options.radius or 0.25
+    local U1, V1 = B-A, C-A
+    U1, V1 = r*cpx.normalize(U1), r*cpx.normalize(V1)
+    local sector_options = options.sector_options or "" -- fill or not the angular sector
+    local arc_options = options.arc_options or "" -- draw_options for the arc
+    local label = options.label or "" -- label text
+    local node_options = options.node_options or "" -- node options for the label
+    local pos = options.pos or "auto" -- position of the label relative to the anchor point
+    local dist = options.dist or r -- distance between the label and the center A
+    local rotate = options.rotate or "none" -- or "auto" or "ortho", rotation of the label on the screen plane
+    local angle = options.angle or 0 -- angle to turn the anchor point around the center A (initially, the anchor point is located on the arc and the bisector line)
+    local S = {A+U1,A+U1+V1,A+V1,"l"}
+    local dir = {}
+    if sector_options ~= "" then
+        self:Dpath(ld.concat(S,{A,"l","cl"}),"draw=none,"..sector_options)
+    end
+    self:Dpath(S,arc_options)
+    if label ~= "" then
+        addLabel(self, {A+U1,A+U1+V1,A+V1}, label, options)
+    end
+end
 
 
 -------------------------------- 3D decorations ------------------------

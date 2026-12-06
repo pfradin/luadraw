@@ -1,4 +1,4 @@
-% luadraw.sty version 3.7 du 05/11/2026%
+% luadraw.sty version 3.8 du 06/12/2026%
 %% ---------------------------------------%
 %% Copyright (C) 2026 Patrick Fradin%
 %% ---------------------------------------%
@@ -31,7 +31,7 @@
 \fi%
 %%
 \NeedsTeXFormat{LaTeX2e}% %
-\ProvidesPackage{luadraw}[2026/11/05 version 3.7, provides luadraw environment for drawing with lua]%%
+\ProvidesPackage{luadraw}[2026/12/06 version 3.8, provides luadraw environment for drawing with lua]%%
 %
 \RequirePackage{luacode}%%
 \RequirePackage{verbatim,xkeyval}%%
@@ -192,5 +192,5 @@ require 'luadraw_central_perspective' -- chargement de la perspective centrale
 \end{luacode*}
 \fi%
 %
-\def\luadrawLiteral#1{\pgfsys@invoke{#1}}%
+\def\luadrawLiteral#1{\pgfsys@invoke{q^^J#1^^JQ}}%
 \endinput%%

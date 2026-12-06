@@ -1,6 +1,6 @@
 -- luadraw__calc.lua (chargé par luadraw_graph.lua)
--- date 2026/11/05
--- version 3.7
+-- date 2026/12/06
+-- version 3.8
 -- Copyright 2026 Patrick Fradin
 -- This work may be distributed and/or modified under the
 -- conditions of the LaTeX Project Public License.
@@ -107,6 +107,13 @@ function luadraw_calc:Abs(z)
     z = toComplex(z)
     z = ld.applyLmatrix(z,self.matrix)
     return cpx.abs(Z(z.re*self.Xscale,z.im*self.Yscale))
+end
+
+function luadraw_calc:Abs2(z)
+-- module en cm
+    z = toComplex(z)
+    z = ld.applyLmatrix(z,self.matrix)
+    return cpx.abs2(Z(z.re*self.Xscale,z.im*self.Yscale))
 end
 
 function luadraw_calc:Arg(z)
